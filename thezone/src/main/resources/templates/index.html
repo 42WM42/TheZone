@@ -24,6 +24,10 @@
         .admin-panel { background: #2a2a2a; padding: 15px; border-radius: 8px; margin-bottom: 30px; border-left: 4px solid #ff5252; }
         .admin-panel h3 { margin-top: 0; color: #ff5252; }
         .user-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #444; }
+        
+        /* NEW Profile Link Style */
+        .user-link { color: #03dac6; font-weight: bold; margin-bottom: 3px; text-decoration: none; display: inline-block; z-index: 2; position: relative;}
+        .user-link:hover { text-decoration: underline; color: #ffffff;}
     </style>
 </head>
 <body>
@@ -33,7 +37,7 @@
         
         <div th:if="${currentUserEmail != null}" style="display: flex; align-items: center;">
             <img th:src="${currentUserPfp != null ? currentUserPfp : '/images/default-pfp.png'}" class="pfp-small">
-            <span style="margin-right: 15px; font-weight: bold; color: #03dac6;">@<span th:text="${currentUsername}"></span></span>
+            <a th:href="@{/profile/{username}(username=${currentUsername})}" style="margin-right: 15px; font-weight: bold; color: #03dac6; text-decoration: none;">@<span th:text="${currentUsername}"></span></a>
             <a th:href="@{/make-post}" class="btn">New Post</a>
             <a th:href="@{/settings}" class="btn btn-secondary" style="margin-left: 5px;">Settings</a>
             <form th:action="@{/logout}" method="post" style="display:inline; margin-left: 5px;">
@@ -67,18 +71,19 @@
         <p style="color:#aaa;">No posts yet.</p>
     </div>
     
-    <a th:each="post : ${posts}" th:href="@{/post/{id}(id=${post.id})}" class="post-card">
+    <div th:each="post : ${posts}" class="post-card" th:onclick="'window.location.href=\'/post/' + ${post.id} + '\''" style="cursor: pointer;">
         <div style="font-size: 1.1em; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word;" th:text="${post.content}"></div>
         <img th:if="${post.imageUrl != null and !post.imageUrl.isEmpty()}" th:src="${post.imageUrl}" class="post-image">
         
         <div class="post-meta">
             <img th:src="${post.authorProfilePictureUrl != null ? post.authorProfilePictureUrl : '/images/default-pfp.png'}" class="pfp-medium">
             <div>
-                <div style="color: #03dac6; font-weight: bold; margin-bottom: 3px;" th:text="'@' + ${post.authorUsername}"></div>
+                <!-- We use event.stopPropagation() so clicking the link doesn't click the post card -->
+                <a th:href="@{/profile/{username}(username=${post.authorUsername})}" class="user-link" th:text="'@' + ${post.authorUsername}" onclick="event.stopPropagation();"></a>
                 <div th:text="${#temporals.format(post.createdAt, 'MMM dd, yyyy HH:mm')}"></div>
             </div>
         </div>
-    </a>
+    </div>
 
 </body>
 </html>

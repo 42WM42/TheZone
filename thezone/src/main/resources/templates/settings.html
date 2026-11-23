@@ -8,7 +8,8 @@
         .settings-card { background: #1e1e1e; padding: 30px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-top: 20px; margin-bottom: 20px;}
         .form-group { margin-bottom: 20px; }
         label { display: block; margin-bottom: 8px; font-weight: bold; color: #ccc;}
-        input[type="text"], input[type="file"] { width: 100%; padding: 10px; border-radius: 5px; border: 1px solid #555; background: #2a2a2a; color: white; box-sizing: border-box; font-family: inherit;}
+        input[type="text"], input[type="file"], input[type="color"] { width: 100%; padding: 10px; border-radius: 5px; border: 1px solid #555; background: #2a2a2a; color: white; box-sizing: border-box; font-family: inherit;}
+        input[type="color"] { height: 50px; cursor: pointer; padding: 5px;}
         .btn { background: #6200ea; color: white; padding: 12px 20px; border: none; border-radius: 5px; font-weight: bold; font-size: 1em; cursor: pointer; width: 100%; font-family: inherit;}
         .btn:hover { background: #7c4dff; }
         .back-link { color: #7c4dff; text-decoration: none; display: inline-block; margin-bottom: 10px; font-weight: bold; }
@@ -21,6 +22,25 @@
 <body>
     <a href="/" class="back-link">← Back to Feed</a>
 
+    <!-- Theme Customization -->
+    <div class="settings-card">
+        <h2 style="margin-top:0; border-bottom: 1px solid #333; padding-bottom: 15px;">Profile Theme</h2>
+        <div th:if="${param.success != null and param.success[0] == 'ThemeChanged'}" class="msg-success">Theme updated successfully!</div>
+        
+        <form th:action="@{/change-theme}" method="post">
+            <div class="form-group">
+                <label>Profile Background Color</label>
+                <input type="color" name="bgColor" th:value="${currentBgColor}">
+            </div>
+            <div class="form-group">
+                <label>Profile Text Color</label>
+                <input type="color" name="textColor" th:value="${currentTextColor}">
+            </div>
+            <button type="submit" class="btn">Save Theme</button>
+        </form>
+    </div>
+
+    <!-- PFP Customization -->
     <div class="settings-card">
         <h2 style="margin-top:0; border-bottom: 1px solid #333; padding-bottom: 15px;">Profile Picture</h2>
         <div th:if="${param.success != null and param.success[0] == 'PfpChanged'}" class="msg-success">Profile picture updated!</div>
@@ -34,6 +54,7 @@
         </form>
     </div>
 
+    <!-- Username Customization -->
     <div class="settings-card">
         <h2 style="margin-top:0; border-bottom: 1px solid #333; padding-bottom: 15px;">Change Username</h2>
         

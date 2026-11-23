@@ -24,6 +24,11 @@ public class PostService {
         return postRepository.findAllByOrderByCreatedAtDesc();
     }
 
+    // NEW: Get posts for profile page
+    public List<Post> getPostsByUsername(String username) {
+        return postRepository.findAllByAuthorUsernameOrderByCreatedAtDesc(username);
+    }
+
     public Post getPostById(Long id) {
         return postRepository.findById(id).orElse(null);
     }

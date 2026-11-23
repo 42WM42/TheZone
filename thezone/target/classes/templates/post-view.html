@@ -11,6 +11,8 @@
         
         .pfp-small { width: 35px; height: 35px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 10px; border: 2px solid #333; background: #222;}
         .pfp-medium { width: 45px; height: 45px; border-radius: 50%; object-fit: cover; margin-right: 15px; border: 2px solid #6200ea; background: #222;}
+        .user-link { color: #03dac6; font-weight: bold; margin-bottom: 3px; text-decoration: none; display: inline-block;}
+        .user-link:hover { text-decoration: underline; color: #ffffff;}
 
         .date { font-size: 0.9em; color: #888; margin-top: 20px; border-top: 1px solid #333; padding-top: 15px; display: flex; align-items: center;}
         .back-link { color: #7c4dff; text-decoration: none; display: inline-block; margin-bottom: 20px; font-weight: bold; }
@@ -62,7 +64,7 @@
         <div class="date">
             <img th:src="${post.authorProfilePictureUrl != null ? post.authorProfilePictureUrl : '/images/default-pfp.png'}" class="pfp-medium">
             <div>
-                <div style="color: #03dac6; font-weight: bold; margin-bottom: 3px;" th:text="'@' + ${post.authorUsername}"></div>
+                <a th:href="@{/profile/{username}(username=${post.authorUsername})}" class="user-link" th:text="'@' + ${post.authorUsername}"></a>
                 <div th:text="${#temporals.format(post.createdAt, 'MMM dd, yyyy HH:mm')}"></div>
             </div>
         </div>
@@ -103,7 +105,7 @@
             <div class="comment-header">
                 <img th:src="${comment.authorProfilePictureUrl != null ? comment.authorProfilePictureUrl : '/images/default-pfp.png'}" class="pfp-small">
                 <div>
-                    <span style="color: #03dac6; font-weight: bold;" th:text="'@' + ${comment.authorUsername}"></span>
+                    <a th:href="@{/profile/{username}(username=${comment.authorUsername})}" class="user-link" th:text="'@' + ${comment.authorUsername}"></a>
                     <span style="color: #888; font-size: 0.9em; margin-left: 10px;" th:text="${#temporals.format(comment.createdAt, 'MMM dd, yyyy HH:mm')}"></span>
                     <span th:if="${comment.edited}" style="color: #888; font-style: italic; font-size: 0.9em;"> (edited)</span>
                 </div>

@@ -6,6 +6,8 @@ import java.util.List;
 
 @Repository
 public interface PostRepository extends JpaRepository<Post, Long> {
-    // This tells Spring to fetch all posts and sort them by the createdAt field, newest first
-    List<Post> findAllByOrderByCreatedAtDesc(); 
+    List<Post> findAllByOrderByCreatedAtDesc();
+    
+    // NEW: Fetch only posts by a specific user
+    List<Post> findAllByAuthorUsernameOrderByCreatedAtDesc(String authorUsername);
 }

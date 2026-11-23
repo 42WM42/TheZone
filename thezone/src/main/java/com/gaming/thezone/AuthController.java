@@ -36,6 +36,8 @@ public class AuthController {
             if (user != null) {
                 model.addAttribute("currentUsername", user.getUsername());
                 model.addAttribute("currentPfp", user.getProfilePictureUrl());
+                model.addAttribute("currentBgColor", user.getProfileBackgroundColor());
+                model.addAttribute("currentTextColor", user.getProfileTextColor());
             }
         }
         return "settings";
@@ -57,7 +59,9 @@ public class AuthController {
         user.setPassword(passwordEncoder.encode(password));
         user.setRole("ROLE_USER");
         user.setBanned(false);
-        user.setProfilePictureUrl("/images/default-pfp.png"); // Default Image
+        user.setProfilePictureUrl("/images/default-pfp.png"); 
+        user.setProfileBackgroundColor("#121212"); // Default colors
+        user.setProfileTextColor("#ffffff");
         userRepository.save(user);
         return "redirect:/login?registered";
     }
@@ -97,6 +101,16 @@ public class AuthController {
             commentRepository.save(c);
         }
         return "redirect:/settings?success=PfpChanged";
+    }
+    
+    // NEW: Handle Theme changes
+    @PostMapping("/change-theme")
+    public String changeTheme(@RequestParam String bgColor, @RequestParam String textColor, Principal principal) {
+        User user = userRepository.findByEmail(principal.getName()).get();
+        user.setProfileBackgroundColor(bgColor);
+        user.setProfileTextColor(textColor);
+        userRepository.save(user);
+        return "redirect:/settings?success=ThemeChanged";
     }
     
     @PostMapping("/admin/ban")

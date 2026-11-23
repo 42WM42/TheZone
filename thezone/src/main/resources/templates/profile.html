@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title th:text="${profileUser.username} + ' - Profile'"></title>
+    <!-- Dynamic CSS injected based on User settings -->
+    <style th:inline="text">
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: [[${profileUser.profileBackgroundColor}]]; 
+            color: [[${profileUser.profileTextColor}]]; 
+            max-width: 800px; margin: 50px auto; padding: 20px; 
+            transition: all 0.3s ease;
+        }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(255,255,255,0.1); padding-bottom: 20px; margin-bottom: 30px; }
+        .header h1 { margin: 0; color: inherit; text-decoration: none;}
+        .header a.logo { text-decoration: none; color: inherit; font-weight: bold;}
+        .btn { background: rgba(255,255,255,0.2); color: inherit; padding: 10px 15px; border: 1px solid rgba(255,255,255,0.3); border-radius: 5px; text-decoration: none; font-weight: bold; cursor: pointer; display: inline-block; }
+        .btn:hover { background: rgba(255,255,255,0.3); }
+        .pfp-small { width: 35px; height: 35px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 10px; border: 2px solid currentColor;}
+        
+        .profile-header { text-align: center; padding: 40px 20px; background: rgba(0,0,0,0.15); border-radius: 8px; margin-bottom: 30px; border: 1px solid rgba(255,255,255,0.05); box-shadow: 0 4px 6px rgba(0,0,0,0.1);}
+        .profile-header img { width: 130px; height: 130px; border-radius: 50%; object-fit: cover; border: 4px solid currentColor; margin-bottom: 15px;}
+        .profile-header h2 { margin: 0; font-size: 2em; }
+        
+        .post-card { background: rgba(0,0,0,0.2); border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-decoration: none; display: block; color: inherit; transition: transform 0.2s; border: 1px solid rgba(255,255,255,0.05);}
+        .post-card:hover { transform: translateY(-3px); background: rgba(0,0,0,0.25); }
+        .post-card img.post-image { max-width: 100%; max-height: 400px; height: auto; object-fit: contain; border-radius: 5px; margin: 15px auto 0 auto; display: block; }
+        .post-meta { font-size: 0.9em; opacity: 0.8; margin-top: 15px; display: flex; justify-content: space-between; align-items: center;}
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <a href="/" class="logo"><h1>The Zone</h1></a>
+        
+        <div th:if="${currentUserEmail != null}" style="display: flex; align-items: center;">
+            <img th:src="${currentUserPfp != null ? currentUserPfp : '/images/default-pfp.png'}" class="pfp-small">
+            <span style="margin-right: 15px; font-weight: bold;">@<span th:text="${currentUsername}"></span></span>
+            <a th:href="@{/make-post}" class="btn">New Post</a>
+            <a th:href="@{/settings}" class="btn" style="margin-left: 5px;">Settings</a>
+            <form th:action="@{/logout}" method="post" style="display:inline; margin-left: 5px;">
+                <button type="submit" class="btn">Logout</button>
+            </form>
+        </div>
+        
+        <div th:if="${currentUserEmail == null}">
+            <a th:href="@{/login}" class="btn">Login</a>
+            <a th:href="@{/register}" class="btn">Register</a>
+        </div>
+    </div>
+
+    <!-- Profile Header section -->
+    <div class="profile-header">
+        <img th:src="${profileUser.profilePictureUrl != null ? profileUser.profilePictureUrl : '/images/default-pfp.png'}">
+        <h2 th:text="'@' + ${profileUser.username}"></h2>
+        <p style="opacity: 0.8; font-weight: bold; margin-top: 10px;" th:text="${profileUser.banned ? '[BANNED]' : 'Zone Member'}"></p>
+    </div>
+
+    <h3 style="border-bottom: 1px solid currentColor; padding-bottom: 10px;">Posts by <span th:text="${profileUser.username}"></span></h3>
+    <div th:if="${#lists.isEmpty(posts)}">
+        <p style="opacity: 0.6;">This user hasn't posted anything yet.</p>
+    </div>
+    
+    <a th:each="post : ${posts}" th:href="@{/post/{id}(id=${post.id})}" class="post-card">
+        <div style="font-size: 1.1em; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word;" th:text="${post.content}"></div>
+        <img th:if="${post.imageUrl != null and !post.imageUrl.isEmpty()}" th:src="${post.imageUrl}" class="post-image">
+        
+        <div class="post-meta">
+            <div th:text="${#temporals.format(post.createdAt, 'MMM dd, yyyy HH:mm')}"></div>
+        </div>
+    </a>
+
+</body>
+</html>

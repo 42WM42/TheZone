@@ -46,6 +46,34 @@ public class PostController {
         
         return "index";
     }
+    
+    // NEW: View Profile Route
+    @GetMapping("/profile/{username}")
+    public String viewProfile(@PathVariable String username, Model model, Principal principal) {
+        User profileUser = userRepository.findByUsername(username).orElse(null);
+        if (profileUser == null) {
+            return "redirect:/"; // redirect to home if user doesn't exist
+        }
+        
+        model.addAttribute("profileUser", profileUser);
+        model.addAttribute("posts", postService.getPostsByUsername(username));
+        
+        // Pass standard logged-in info for the header navigation
+        if (principal != null) {
+            model.addAttribute("currentUserEmail", principal.getName());
+            User currentUser = userRepository.findByEmail(principal.getName()).orElse(null);
+            if (currentUser != null) { 
+                model.addAttribute("currentUsername", currentUser.getUsername()); 
+                model.addAttribute("currentUserPfp", currentUser.getProfilePictureUrl()); 
+            }
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            model.addAttribute("isAdmin", auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
+        } else {
+            model.addAttribute("currentUserEmail", null);
+            model.addAttribute("isAdmin", false);
+        }
+        return "profile";
+    }
 
     @GetMapping("/make-post")
     public String showMakePostPage(Model model) {
@@ -58,7 +86,7 @@ public class PostController {
         User currentUser = userRepository.findByEmail(principal.getName()).get();
         post.setAuthorEmail(principal.getName());
         post.setAuthorUsername(currentUser.getUsername());
-        post.setAuthorProfilePictureUrl(currentUser.getProfilePictureUrl()); // Set PFP on post
+        post.setAuthorProfilePictureUrl(currentUser.getProfilePictureUrl());
         postService.saveImageFile(post, file);
         postService.savePost(post);
         return "redirect:/"; 
@@ -76,8 +104,7 @@ public class PostController {
                 model.addAttribute("currentUserPfp", currentUser.getProfilePictureUrl()); 
             }
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            boolean isAdmin = auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-            model.addAttribute("isAdmin", isAdmin);
+            model.addAttribute("isAdmin", auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
         } else {
             model.addAttribute("currentUserEmail", null);
             model.addAttribute("currentUserPfp", null);

@@ -3,24 +3,31 @@ package com.gaming.thezone;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "users") 
+@Table(name = "users")
 public class User {
-    @Id 
-    @GeneratedValue(strategy = GenerationType.IDENTITY) 
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     
-    @Column(unique = true, nullable = false) 
+    @Column(unique = true, nullable = false)
     private String email;
-
-    @Column(unique = true, nullable = false) 
+    
+    @Column(unique = true, nullable = false)
     private String username;
     
-    @Column(nullable = false) 
+    @Column(nullable = false)
     private String password;
     
-    private String role; 
+    private String role;
     private boolean banned;
+    private String profilePictureUrl;
+    
+    // NEW: Profile Customization Colors
+    private String profileBackgroundColor = "#121212";
+    private String profileTextColor = "#ffffff";
 
+    // --- Getters and Setters ---
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getEmail() { return email; }
@@ -33,7 +40,11 @@ public class User {
     public void setRole(String role) { this.role = role; }
     public boolean isBanned() { return banned; }
     public void setBanned(boolean banned) { this.banned = banned; }
-    private String profilePictureUrl;
     public String getProfilePictureUrl() { return profilePictureUrl; }
     public void setProfilePictureUrl(String profilePictureUrl) { this.profilePictureUrl = profilePictureUrl; }
+    
+    public String getProfileBackgroundColor() { return profileBackgroundColor; }
+    public void setProfileBackgroundColor(String profileBackgroundColor) { this.profileBackgroundColor = profileBackgroundColor; }
+    public String getProfileTextColor() { return profileTextColor; }
+    public void setProfileTextColor(String profileTextColor) { this.profileTextColor = profileTextColor; }
 }
