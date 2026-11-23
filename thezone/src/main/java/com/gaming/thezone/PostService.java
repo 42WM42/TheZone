@@ -24,9 +24,14 @@ public class PostService {
         return postRepository.findAllByOrderByCreatedAtDesc();
     }
 
-    // NEW: Get posts for profile page
     public List<Post> getPostsByUsername(String username) {
         return postRepository.findAllByAuthorUsernameOrderByCreatedAtDesc(username);
+    }
+
+    public List<Post> searchPosts(String keyword) {
+        // Strip spaces from the user's search query (e.g. "gta 6" becomes "gta6")
+        String normalizedKeyword = keyword.replaceAll("\\s+", "");
+        return postRepository.findByContentContainingIgnoreCaseOrderByCreatedAtDesc(normalizedKeyword);
     }
 
     public Post getPostById(Long id) {

@@ -23,7 +23,10 @@ public class User {
     private boolean banned;
     private String profilePictureUrl;
     
-    // NEW: Profile Customization Colors
+    @Column(length = 1000)
+    private String description;
+    
+    // Profile Customization Colors
     private String profileBackgroundColor = "#121212";
     private String profileTextColor = "#ffffff";
 
@@ -42,6 +45,9 @@ public class User {
     public void setBanned(boolean banned) { this.banned = banned; }
     public String getProfilePictureUrl() { return profilePictureUrl; }
     public void setProfilePictureUrl(String profilePictureUrl) { this.profilePictureUrl = profilePictureUrl; }
+    
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
     
     public String getProfileBackgroundColor() { return profileBackgroundColor; }
     public void setProfileBackgroundColor(String profileBackgroundColor) { this.profileBackgroundColor = profileBackgroundColor; }

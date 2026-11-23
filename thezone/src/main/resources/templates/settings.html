@@ -8,8 +8,9 @@
         .settings-card { background: #1e1e1e; padding: 30px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-top: 20px; margin-bottom: 20px;}
         .form-group { margin-bottom: 20px; }
         label { display: block; margin-bottom: 8px; font-weight: bold; color: #ccc;}
-        input[type="text"], input[type="file"], input[type="color"] { width: 100%; padding: 10px; border-radius: 5px; border: 1px solid #555; background: #2a2a2a; color: white; box-sizing: border-box; font-family: inherit;}
+        input[type="text"], input[type="file"], input[type="color"], textarea { width: 100%; padding: 10px; border-radius: 5px; border: 1px solid #555; background: #2a2a2a; color: white; box-sizing: border-box; font-family: inherit;}
         input[type="color"] { height: 50px; cursor: pointer; padding: 5px;}
+        textarea { resize: vertical; }
         .btn { background: #6200ea; color: white; padding: 12px 20px; border: none; border-radius: 5px; font-weight: bold; font-size: 1em; cursor: pointer; width: 100%; font-family: inherit;}
         .btn:hover { background: #7c4dff; }
         .back-link { color: #7c4dff; text-decoration: none; display: inline-block; margin-bottom: 10px; font-weight: bold; }
@@ -21,6 +22,20 @@
 </head>
 <body>
     <a href="/" class="back-link">← Back to Feed</a>
+
+    <!-- Profile Description -->
+    <div class="settings-card">
+        <h2 style="margin-top:0; border-bottom: 1px solid #333; padding-bottom: 15px;">Profile Bio</h2>
+        <div th:if="${param.success != null and param.success[0] == 'DescriptionChanged'}" class="msg-success">Profile description updated!</div>
+        
+        <form th:action="@{/change-description}" method="post">
+            <div class="form-group">
+                <label>About Me</label>
+                <textarea name="description" rows="4" placeholder="Tell the community about yourself..."><th:block th:text="${currentDescription}"></th:block></textarea>
+            </div>
+            <button type="submit" class="btn">Save Bio</button>
+        </form>
+    </div>
 
     <!-- Theme Customization -->
     <div class="settings-card">

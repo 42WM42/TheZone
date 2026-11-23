@@ -21,44 +21,8 @@ public class PostController {
         this.commentRepository = commentRepository;
     }
 
-    @GetMapping("/")
-    public String home(Model model, Principal principal) {
-        model.addAttribute("posts", postService.getAllPosts());
-        
-        if (principal != null) {
-            model.addAttribute("currentUserEmail", principal.getName());
-            User currentUser = userRepository.findByEmail(principal.getName()).orElse(null);
-            if (currentUser != null) { 
-                model.addAttribute("currentUsername", currentUser.getUsername()); 
-                model.addAttribute("currentUserPfp", currentUser.getProfilePictureUrl()); 
-            }
-            
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            boolean isAdmin = auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-            model.addAttribute("isAdmin", isAdmin);
-            if (isAdmin) { model.addAttribute("users", userRepository.findAll()); }
-        } else {
-            model.addAttribute("currentUserEmail", null);
-            model.addAttribute("currentUsername", null);
-            model.addAttribute("currentUserPfp", null);
-            model.addAttribute("isAdmin", false);
-        }
-        
-        return "index";
-    }
-    
-    // NEW: View Profile Route
-    @GetMapping("/profile/{username}")
-    public String viewProfile(@PathVariable String username, Model model, Principal principal) {
-        User profileUser = userRepository.findByUsername(username).orElse(null);
-        if (profileUser == null) {
-            return "redirect:/"; // redirect to home if user doesn't exist
-        }
-        
-        model.addAttribute("profileUser", profileUser);
-        model.addAttribute("posts", postService.getPostsByUsername(username));
-        
-        // Pass standard logged-in info for the header navigation
+    // Helper method to add common user attributes to model
+    private void addCommonAttributes(Model model, Principal principal) {
         if (principal != null) {
             model.addAttribute("currentUserEmail", principal.getName());
             User currentUser = userRepository.findByEmail(principal.getName()).orElse(null);
@@ -72,6 +36,41 @@ public class PostController {
             model.addAttribute("currentUserEmail", null);
             model.addAttribute("isAdmin", false);
         }
+    }
+
+    @GetMapping("/")
+    public String home(Model model, Principal principal) {
+        model.addAttribute("posts", postService.getAllPosts());
+        addCommonAttributes(model, principal);
+        
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) { 
+            model.addAttribute("users", userRepository.findAll()); 
+        }
+        
+        return "index";
+    }
+    
+    // NEW: Search Route
+    @GetMapping("/search")
+    public String search(@RequestParam(name = "q", required = false) String query, Model model, Principal principal) {
+        if (query != null && !query.trim().isEmpty()) {
+            model.addAttribute("postResults", postService.searchPosts(query));
+            model.addAttribute("userResults", userRepository.findByUsernameContainingIgnoreCase(query));
+            model.addAttribute("query", query);
+        }
+        addCommonAttributes(model, principal);
+        return "search";
+    }
+    
+    @GetMapping("/profile/{username}")
+    public String viewProfile(@PathVariable String username, Model model, Principal principal) {
+        User profileUser = userRepository.findByUsername(username).orElse(null);
+        if (profileUser == null) { return "redirect:/"; }
+        
+        model.addAttribute("profileUser", profileUser);
+        model.addAttribute("posts", postService.getPostsByUsername(username));
+        addCommonAttributes(model, principal);
         return "profile";
     }
 
@@ -96,21 +95,7 @@ public class PostController {
     public String viewPost(@PathVariable Long id, Model model, Principal principal) {
         model.addAttribute("post", postService.getPostById(id));
         model.addAttribute("comments", commentRepository.findByPostIdAndParentCommentIsNullOrderByCreatedAtDesc(id));
-        
-        if (principal != null) {
-            model.addAttribute("currentUserEmail", principal.getName());
-            User currentUser = userRepository.findByEmail(principal.getName()).orElse(null);
-            if (currentUser != null) { 
-                model.addAttribute("currentUserPfp", currentUser.getProfilePictureUrl()); 
-            }
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            model.addAttribute("isAdmin", auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
-        } else {
-            model.addAttribute("currentUserEmail", null);
-            model.addAttribute("currentUserPfp", null);
-            model.addAttribute("isAdmin", false);
-        }
-        
+        addCommonAttributes(model, principal);
         return "post-view";
     }
 

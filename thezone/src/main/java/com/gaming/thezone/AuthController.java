@@ -38,6 +38,7 @@ public class AuthController {
                 model.addAttribute("currentPfp", user.getProfilePictureUrl());
                 model.addAttribute("currentBgColor", user.getProfileBackgroundColor());
                 model.addAttribute("currentTextColor", user.getProfileTextColor());
+                model.addAttribute("currentDescription", user.getDescription());
             }
         }
         return "settings";
@@ -60,8 +61,9 @@ public class AuthController {
         user.setRole("ROLE_USER");
         user.setBanned(false);
         user.setProfilePictureUrl("/images/default-pfp.png"); 
-        user.setProfileBackgroundColor("#121212"); // Default colors
+        user.setProfileBackgroundColor("#121212"); 
         user.setProfileTextColor("#ffffff");
+        user.setDescription("Hello! I'm new to The Zone."); // Default bio
         userRepository.save(user);
         return "redirect:/login?registered";
     }
@@ -103,7 +105,6 @@ public class AuthController {
         return "redirect:/settings?success=PfpChanged";
     }
     
-    // NEW: Handle Theme changes
     @PostMapping("/change-theme")
     public String changeTheme(@RequestParam String bgColor, @RequestParam String textColor, Principal principal) {
         User user = userRepository.findByEmail(principal.getName()).get();
@@ -111,6 +112,14 @@ public class AuthController {
         user.setProfileTextColor(textColor);
         userRepository.save(user);
         return "redirect:/settings?success=ThemeChanged";
+    }
+
+    @PostMapping("/change-description")
+    public String changeDescription(@RequestParam String description, Principal principal) {
+        User user = userRepository.findByEmail(principal.getName()).get();
+        user.setDescription(description);
+        userRepository.save(user);
+        return "redirect:/settings?success=DescriptionChanged";
     }
     
     @PostMapping("/admin/ban")
