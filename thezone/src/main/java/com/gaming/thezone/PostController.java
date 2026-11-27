@@ -1,18 +1,19 @@
 package com.gaming.thezone;
 
+import java.security.Principal;
+import java.util.List;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import java.security.Principal;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 
 @Controller
 public class PostController {
 
-    private final PostService postService; 
-    private final UserRepository userRepository; 
+    private final PostService postService;
+    private final UserRepository userRepository;
     private final CommentRepository commentRepository;
 
     public PostController(PostService postService, UserRepository userRepository, CommentRepository commentRepository) {
@@ -26,9 +27,9 @@ public class PostController {
         if (principal != null) {
             model.addAttribute("currentUserEmail", principal.getName());
             User currentUser = userRepository.findByEmail(principal.getName()).orElse(null);
-            if (currentUser != null) { 
-                model.addAttribute("currentUsername", currentUser.getUsername()); 
-                model.addAttribute("currentUserPfp", currentUser.getProfilePictureUrl()); 
+            if (currentUser != null) {
+                model.addAttribute("currentUsername", currentUser.getUsername());
+                model.addAttribute("currentUserPfp", currentUser.getProfilePictureUrl());
             }
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             model.addAttribute("isAdmin", auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
@@ -39,19 +40,24 @@ public class PostController {
     }
 
     @GetMapping("/")
-    public String home(Model model, Principal principal) {
-        model.addAttribute("posts", postService.getAllPosts());
+    public String home(@RequestParam(value = "sort", defaultValue = "recent") String sort,
+                       Model model,
+                       Principal principal) {
+        List<Post> posts = postService.getAllPosts(sort);
+        model.addAttribute("posts", posts);
+        model.addAttribute("sort", sort);
+        model.addAttribute("likeCounts", postService.getLikeCountsForPosts(posts));
         addCommonAttributes(model, principal);
-        
+
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) { 
-            model.addAttribute("users", userRepository.findAll()); 
+        if (auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
+            model.addAttribute("users", userRepository.findAll());
         }
-        
+
         return "index";
     }
-    
-    // NEW: Search Route
+
+    // Search Route
     @GetMapping("/search")
     public String search(@RequestParam(name = "q", required = false) String query, Model model, Principal principal) {
         if (query != null && !query.trim().isEmpty()) {
@@ -62,12 +68,12 @@ public class PostController {
         addCommonAttributes(model, principal);
         return "search";
     }
-    
+
     @GetMapping("/profile/{username}")
     public String viewProfile(@PathVariable String username, Model model, Principal principal) {
         User profileUser = userRepository.findByUsername(username).orElse(null);
         if (profileUser == null) { return "redirect:/"; }
-        
+
         model.addAttribute("profileUser", profileUser);
         model.addAttribute("posts", postService.getPostsByUsername(username));
         addCommonAttributes(model, principal);
@@ -88,7 +94,7 @@ public class PostController {
         post.setAuthorProfilePictureUrl(currentUser.getProfilePictureUrl());
         postService.saveImageFile(post, file);
         postService.savePost(post);
-        return "redirect:/"; 
+        return "redirect:/";
     }
 
     @GetMapping("/post/{id}")
@@ -114,18 +120,6 @@ public class PostController {
         existingPost.setContent(updatedPost.getContent());
         if (!file.isEmpty()) { postService.saveImageFile(existingPost, file); }
         postService.savePost(existingPost);
-        return "redirect:/post/" + id; 
-    }
-
-    @PostMapping("/post/{id}/delete")
-    public String deletePost(@PathVariable Long id, Principal principal) {
-        Post post = postService.getPostById(id);
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        boolean isAdmin = auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-        
-        if (post.getAuthorEmail().equals(principal.getName()) || isAdmin) {
-            postService.deletePost(id);
-        }
-        return "redirect:/";
+        return "redirect:/post/" + id;
     }
 }

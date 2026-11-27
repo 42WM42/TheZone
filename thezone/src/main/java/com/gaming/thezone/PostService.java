@@ -1,27 +1,51 @@
 package com.gaming.thezone;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class PostService {
 
     private final PostRepository postRepository;
+    private final PostLikeRepository postLikeRepository;
     private final String UPLOAD_DIR = "uploads/";
 
-    public PostService(PostRepository postRepository) {
+    public PostService(PostRepository postRepository, PostLikeRepository postLikeRepository) {
         this.postRepository = postRepository;
+        this.postLikeRepository = postLikeRepository;
     }
 
     public List<Post> getAllPosts() {
+        return getAllPosts("recent");
+    }
+
+    public List<Post> getAllPosts(String sort) {
+        if ("oldest".equalsIgnoreCase(sort)) {
+            return postRepository.findAllByOrderByCreatedAtAsc();
+        }
+        if ("popular".equalsIgnoreCase(sort)) {
+            return postRepository.findAllOrderByPopularityDesc();
+        }
         return postRepository.findAllByOrderByCreatedAtDesc();
+    }
+
+    public Map<Long, Long> getLikeCountsForPosts(List<Post> posts) {
+        Map<Long, Long> likeCounts = new HashMap<>();
+        for (Post post : posts) {
+            likeCounts.put(post.getId(), postLikeRepository.countByPostId(post.getId()));
+        }
+        return likeCounts;
     }
 
     public List<Post> getPostsByUsername(String username) {
@@ -29,7 +53,6 @@ public class PostService {
     }
 
     public List<Post> searchPosts(String keyword) {
-        // Strip spaces from the user's search query (e.g. "gta 6" becomes "gta6")
         String normalizedKeyword = keyword.replaceAll("\\s+", "");
         return postRepository.findByContentContainingIgnoreCaseOrderByCreatedAtDesc(normalizedKeyword);
     }
@@ -45,7 +68,9 @@ public class PostService {
         postRepository.save(post);
     }
 
+    @Transactional
     public void deletePost(Long id) {
+        postLikeRepository.deleteByPostId(id);
         postRepository.deleteById(id);
     }
 
@@ -58,7 +83,7 @@ public class PostService {
             }
         }
     }
-    
+
     public void updatePfpsOnPosts(String email, String newPfpUrl) {
         List<Post> posts = postRepository.findAll();
         for (Post post : posts) {
