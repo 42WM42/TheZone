@@ -23,6 +23,7 @@ public class User {
 
     private boolean banned = false;
 
+    @Column(columnDefinition = "TEXT")
     private String profilePictureUrl;
 
     @Column(length = 500)

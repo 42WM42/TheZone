@@ -5,21 +5,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 @Service
 public class PostService {
 
     private final PostRepository postRepository;
     private final PostLikeRepository postLikeRepository;
-    private final String UPLOAD_DIR = "uploads/";
 
     public PostService(PostRepository postRepository, PostLikeRepository postLikeRepository) {
         this.postRepository = postRepository;
@@ -97,11 +93,9 @@ public class PostService {
     public void saveImageFile(Post post, MultipartFile file) {
         if (file != null && !file.isEmpty()) {
             try {
-                String filename = UUID.randomUUID().toString() + "_" + file.getOriginalFilename();
-                Path path = Paths.get(UPLOAD_DIR + filename);
-                Files.createDirectories(path.getParent());
-                Files.write(path, file.getBytes());
-                post.setImageUrl("/uploads/" + filename);
+                String contentType = file.getContentType() != null ? file.getContentType() : "image/png";
+                String base64Image = Base64.getEncoder().encodeToString(file.getBytes());
+                post.setImageUrl("data:" + contentType + ";base64," + base64Image);
             } catch (IOException e) {
                 e.printStackTrace();
             }
@@ -111,11 +105,9 @@ public class PostService {
     public void saveUserProfilePicture(User user, MultipartFile file) {
         if (file != null && !file.isEmpty()) {
             try {
-                String filename = UUID.randomUUID().toString() + "_pfp_" + file.getOriginalFilename();
-                Path path = Paths.get(UPLOAD_DIR + filename);
-                Files.createDirectories(path.getParent());
-                Files.write(path, file.getBytes());
-                user.setProfilePictureUrl("/uploads/" + filename);
+                String contentType = file.getContentType() != null ? file.getContentType() : "image/png";
+                String base64Image = Base64.getEncoder().encodeToString(file.getBytes());
+                user.setProfilePictureUrl("data:" + contentType + ";base64," + base64Image);
             } catch (IOException e) {
                 e.printStackTrace();
             }
