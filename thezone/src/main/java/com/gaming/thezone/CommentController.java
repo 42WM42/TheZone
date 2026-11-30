@@ -8,7 +8,7 @@ import java.security.Principal;
 
 @Controller
 public class CommentController {
-    
+
     private final CommentRepository commentRepository;
     private final PostRepository postRepository;
     private final UserRepository userRepository;
@@ -23,18 +23,19 @@ public class CommentController {
     public String addComment(@PathVariable Long id, @RequestParam String content, @RequestParam(required = false) Long parentId, Principal principal) {
         Post post = postRepository.findById(id).orElseThrow();
         User user = userRepository.findByEmail(principal.getName()).orElseThrow();
-        
+
         Comment comment = new Comment();
         comment.setContent(content);
         comment.setAuthorEmail(user.getEmail());
         comment.setAuthorUsername(user.getUsername());
+        comment.setAuthorProfilePictureUrl(user.getProfilePictureUrl());
         comment.setPost(post);
-        
+
         if (parentId != null) {
             Comment parent = commentRepository.findById(parentId).orElseThrow();
             comment.setParentComment(parent);
         }
-        
+
         commentRepository.save(comment);
         return "redirect:/post/" + id;
     }
@@ -55,7 +56,7 @@ public class CommentController {
         Comment comment = commentRepository.findById(id).orElseThrow();
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         boolean isAdmin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-        
+
         if (comment.getAuthorEmail().equals(principal.getName()) || isAdmin) {
             Long postId = comment.getPost().getId();
             commentRepository.delete(comment);

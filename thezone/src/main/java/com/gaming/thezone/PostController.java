@@ -22,7 +22,6 @@ public class PostController {
         this.commentRepository = commentRepository;
     }
 
-    // Helper method to add common user attributes to model
     private void addCommonAttributes(Model model, Principal principal) {
         if (principal != null) {
             model.addAttribute("currentUserEmail", principal.getName());
@@ -57,7 +56,6 @@ public class PostController {
         return "index";
     }
 
-    // Search Route
     @GetMapping("/search")
     public String search(@RequestParam(name = "q", required = false) String query, Model model, Principal principal) {
         if (query != null && !query.trim().isEmpty()) {
@@ -87,13 +85,19 @@ public class PostController {
     }
 
     @PostMapping("/post")
-    public String createPost(@ModelAttribute Post post, @RequestParam("imageFile") MultipartFile file, Principal principal) {
-        User currentUser = userRepository.findByEmail(principal.getName()).get();
-        post.setAuthorEmail(principal.getName());
-        post.setAuthorUsername(currentUser.getUsername());
-        post.setAuthorProfilePictureUrl(currentUser.getProfilePictureUrl());
-        postService.saveImageFile(post, file);
-        postService.savePost(post);
+    public String createPost(@ModelAttribute Post post,
+                             @RequestParam(value = "imageFile", required = false) MultipartFile file,
+                             Principal principal) {
+        User currentUser = userRepository.findByEmail(principal.getName()).orElse(null);
+        if (currentUser != null) {
+            post.setAuthorEmail(principal.getName());
+            post.setAuthorUsername(currentUser.getUsername());
+            post.setAuthorProfilePictureUrl(currentUser.getProfilePictureUrl());
+            if (file != null && !file.isEmpty()) {
+                postService.saveImageFile(post, file);
+            }
+            postService.savePost(post);
+        }
         return "redirect:/";
     }
 
@@ -108,18 +112,44 @@ public class PostController {
     @GetMapping("/post/{id}/edit")
     public String showEditPostPage(@PathVariable Long id, Model model, Principal principal) {
         Post post = postService.getPostById(id);
-        if (!post.getAuthorEmail().equals(principal.getName())) { return "redirect:/post/" + id; }
+        if (post == null || !post.getAuthorEmail().equals(principal.getName())) {
+            return "redirect:/post/" + id;
+        }
         model.addAttribute("post", post);
         return "edit-post";
     }
 
     @PostMapping("/post/{id}/edit")
-    public String editPost(@PathVariable Long id, @ModelAttribute Post updatedPost, @RequestParam("imageFile") MultipartFile file, Principal principal) {
+    public String editPost(@PathVariable Long id,
+                           @ModelAttribute Post updatedPost,
+                           @RequestParam(value = "imageFile", required = false) MultipartFile file,
+                           Principal principal) {
         Post existingPost = postService.getPostById(id);
-        if (!existingPost.getAuthorEmail().equals(principal.getName())) { return "redirect:/post/" + id; }
+        if (existingPost == null || !existingPost.getAuthorEmail().equals(principal.getName())) {
+            return "redirect:/post/" + id;
+        }
         existingPost.setContent(updatedPost.getContent());
-        if (!file.isEmpty()) { postService.saveImageFile(existingPost, file); }
+        if (file != null && !file.isEmpty()) {
+            postService.saveImageFile(existingPost, file);
+        }
         postService.savePost(existingPost);
         return "redirect:/post/" + id;
+    }
+
+    @RequestMapping(value = "/post/{id}/delete", method = {RequestMethod.GET, RequestMethod.POST})
+    public String deletePost(@PathVariable Long id, Principal principal) {
+        if (principal == null) {
+            return "redirect:/login";
+        }
+        Post post = postService.getPostById(id);
+        if (post != null) {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            boolean isAdmin = auth != null && auth.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+            if (post.getAuthorEmail().equals(principal.getName()) || isAdmin) {
+                postService.deletePost(id);
+            }
+        }
+        return "redirect:/";
     }
 }
