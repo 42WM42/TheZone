@@ -78,25 +78,29 @@ public class PostService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /**
-     * Shrinks any existing multi-megabyte Base64 images in PostgreSQL on startup
-     * so loading the home feed never exceeds Render's 512 MB RAM limit.
-     */
     @EventListener(ApplicationReadyEvent.class)
     public void shrinkOversizedDatabaseImages() {
         try {
+            // Clear extreme >1.5MB Base64 strings directly in SQL without loading into Java RAM
+            jdbcTemplate.update("UPDATE post SET image_url = NULL WHERE image_url IS NOT NULL AND LENGTH(image_url) > 1500000");
+            jdbcTemplate.update("UPDATE post SET author_profile_picture_url = NULL WHERE author_profile_picture_url IS NOT NULL AND LENGTH(author_profile_picture_url) > 500000");
+
             List<Long> largePostImgIds = jdbcTemplate.queryForList(
                 "SELECT id FROM post WHERE image_url IS NOT NULL AND LENGTH(image_url) > 150000",
                 Long.class
             );
             for (Long id : largePostImgIds) {
-                String dataUrl = jdbcTemplate.queryForObject(
-                    "SELECT image_url FROM post WHERE id = ?",
-                    String.class,
-                    id
-                );
-                String shrunk = shrinkBase64DataUrl(dataUrl, 800);
-                jdbcTemplate.update("UPDATE post SET image_url = ? WHERE id = ?", shrunk, id);
+                try {
+                    String dataUrl = jdbcTemplate.queryForObject(
+                        "SELECT image_url FROM post WHERE id = ?",
+                        String.class,
+                        id
+                    );
+                    String shrunk = shrinkBase64DataUrl(dataUrl, 800);
+                    jdbcTemplate.update("UPDATE post SET image_url = ? WHERE id = ?", shrunk, id);
+                } catch (Throwable t) {
+                    jdbcTemplate.update("UPDATE post SET image_url = NULL WHERE id = ?", id);
+                }
             }
 
             List<Long> largePostPfpIds = jdbcTemplate.queryForList(
@@ -104,34 +108,43 @@ public class PostService {
                 Long.class
             );
             for (Long id : largePostPfpIds) {
-                String dataUrl = jdbcTemplate.queryForObject(
-                    "SELECT author_profile_picture_url FROM post WHERE id = ?",
-                    String.class,
-                    id
-                );
-                String shrunk = shrinkBase64DataUrl(dataUrl, 150);
-                jdbcTemplate.update("UPDATE post SET author_profile_picture_url = ? WHERE id = ?", shrunk, id);
+                try {
+                    String dataUrl = jdbcTemplate.queryForObject(
+                        "SELECT author_profile_picture_url FROM post WHERE id = ?",
+                        String.class,
+                        id
+                    );
+                    String shrunk = shrinkBase64DataUrl(dataUrl, 150);
+                    jdbcTemplate.update("UPDATE post SET author_profile_picture_url = ? WHERE id = ?", shrunk, id);
+                } catch (Throwable t) {
+                    jdbcTemplate.update("UPDATE post SET author_profile_picture_url = NULL WHERE id = ?", id);
+                }
             }
-        } catch (Exception e) {
-            System.err.println("Post image cleanup notice: " + e.getMessage());
+        } catch (Throwable t) {
+            System.err.println("Post image cleanup notice: " + t.getMessage());
         }
 
         for (String table : List.of("users", "app_user")) {
             try {
+                jdbcTemplate.update("UPDATE " + table + " SET profile_picture_url = NULL WHERE profile_picture_url IS NOT NULL AND LENGTH(profile_picture_url) > 500000");
                 List<Long> largeUserPfpIds = jdbcTemplate.queryForList(
                     "SELECT id FROM " + table + " WHERE profile_picture_url IS NOT NULL AND LENGTH(profile_picture_url) > 50000",
                     Long.class
                 );
                 for (Long id : largeUserPfpIds) {
-                    String dataUrl = jdbcTemplate.queryForObject(
-                        "SELECT profile_picture_url FROM " + table + " WHERE id = ?",
-                        String.class,
-                        id
-                    );
-                    String shrunk = shrinkBase64DataUrl(dataUrl, 150);
-                    jdbcTemplate.update("UPDATE " + table + " SET profile_picture_url = ? WHERE id = ?", shrunk, id);
+                    try {
+                        String dataUrl = jdbcTemplate.queryForObject(
+                            "SELECT profile_picture_url FROM " + table + " WHERE id = ?",
+                            String.class,
+                            id
+                        );
+                        String shrunk = shrinkBase64DataUrl(dataUrl, 150);
+                        jdbcTemplate.update("UPDATE " + table + " SET profile_picture_url = ? WHERE id = ?", shrunk, id);
+                    } catch (Throwable t) {
+                        jdbcTemplate.update("UPDATE " + table + " SET profile_picture_url = NULL WHERE id = ?", id);
+                    }
                 }
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
             }
         }
     }
@@ -148,7 +161,7 @@ public class PostService {
                 return null;
             }
             return "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(compressed);
-        } catch (Exception e) {
+        } catch (Throwable t) {
             return null;
         }
     }
@@ -179,7 +192,7 @@ public class PostService {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             ImageIO.write(resized, "jpg", out);
             return out.toByteArray();
-        } catch (Exception e) {
+        } catch (Throwable t) {
             return null;
         }
     }
