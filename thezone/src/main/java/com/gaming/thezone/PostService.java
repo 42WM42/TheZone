@@ -1,10 +1,20 @@
 package com.gaming.thezone;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -23,6 +33,7 @@ public class PostService {
 
     private final PostRepository postRepository;
     private final PostLikeRepository postLikeRepository;
+    private final JdbcTemplate jdbcTemplate;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -30,9 +41,7 @@ public class PostService {
     @Value("${openai.api.key:}")
     private String openAiApiKey;
 
-    // Built-in profanity, hate speech, and slur blocklist (case-insensitive)
     private static final List<String> BANNED_WORDS = List.of(
-        // Racial, ethnic, homophobic, ableist, and hate slurs
         "nigger", "niggers", "nigga", "niggas",
         "faggot", "faggots", "fag", "fags",
         "dyke", "dykes", "tranny", "trannies",
@@ -44,8 +53,6 @@ public class PostService {
         "raghead", "towelhead", "sandnigger", "paki", "pakis",
         "cracker", "honky", "zipperhead", "squaw",
         "nazi", "heil hitler", "white power", "kkk",
-
-        // Severe profanity & explicit sexual terms
         "fuck", "fucker", "fuckers", "fucking", "fucked", "motherfucker", "motherfucking",
         "shit", "shitty", "bullshit", "dipshit", "shithead",
         "bitch", "bitches", "bitching", "son of a bitch",
@@ -60,14 +67,121 @@ public class PostService {
         "porn", "porno", "pornography", "hentai", "nsfw",
         "blowjob", "handjob", "cumshot", "jizz", "dildo",
         "rape", "rapist", "pedophile", "pedo",
-
-        // Self-harm / harassment phrases
         "kys", "kill yourself", "go die"
     );
 
-    public PostService(PostRepository postRepository, PostLikeRepository postLikeRepository) {
+    public PostService(PostRepository postRepository,
+                       PostLikeRepository postLikeRepository,
+                       JdbcTemplate jdbcTemplate) {
         this.postRepository = postRepository;
         this.postLikeRepository = postLikeRepository;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /**
+     * Shrinks any existing multi-megabyte Base64 images in PostgreSQL on startup
+     * so loading the home feed never exceeds Render's 512 MB RAM limit.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void shrinkOversizedDatabaseImages() {
+        try {
+            List<Long> largePostImgIds = jdbcTemplate.queryForList(
+                "SELECT id FROM post WHERE image_url IS NOT NULL AND LENGTH(image_url) > 150000",
+                Long.class
+            );
+            for (Long id : largePostImgIds) {
+                String dataUrl = jdbcTemplate.queryForObject(
+                    "SELECT image_url FROM post WHERE id = ?",
+                    String.class,
+                    id
+                );
+                String shrunk = shrinkBase64DataUrl(dataUrl, 800);
+                jdbcTemplate.update("UPDATE post SET image_url = ? WHERE id = ?", shrunk, id);
+            }
+
+            List<Long> largePostPfpIds = jdbcTemplate.queryForList(
+                "SELECT id FROM post WHERE author_profile_picture_url IS NOT NULL AND LENGTH(author_profile_picture_url) > 50000",
+                Long.class
+            );
+            for (Long id : largePostPfpIds) {
+                String dataUrl = jdbcTemplate.queryForObject(
+                    "SELECT author_profile_picture_url FROM post WHERE id = ?",
+                    String.class,
+                    id
+                );
+                String shrunk = shrinkBase64DataUrl(dataUrl, 150);
+                jdbcTemplate.update("UPDATE post SET author_profile_picture_url = ? WHERE id = ?", shrunk, id);
+            }
+        } catch (Exception e) {
+            System.err.println("Post image cleanup notice: " + e.getMessage());
+        }
+
+        for (String table : List.of("users", "app_user")) {
+            try {
+                List<Long> largeUserPfpIds = jdbcTemplate.queryForList(
+                    "SELECT id FROM " + table + " WHERE profile_picture_url IS NOT NULL AND LENGTH(profile_picture_url) > 50000",
+                    Long.class
+                );
+                for (Long id : largeUserPfpIds) {
+                    String dataUrl = jdbcTemplate.queryForObject(
+                        "SELECT profile_picture_url FROM " + table + " WHERE id = ?",
+                        String.class,
+                        id
+                    );
+                    String shrunk = shrinkBase64DataUrl(dataUrl, 150);
+                    jdbcTemplate.update("UPDATE " + table + " SET profile_picture_url = ? WHERE id = ?", shrunk, id);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private String shrinkBase64DataUrl(String dataUrl, int maxDimension) {
+        if (dataUrl == null || !dataUrl.contains(",")) {
+            return null;
+        }
+        try {
+            String base64Part = dataUrl.substring(dataUrl.indexOf(',') + 1);
+            byte[] rawBytes = Base64.getDecoder().decode(base64Part);
+            byte[] compressed = compressImageBytes(rawBytes, maxDimension);
+            if (compressed == null) {
+                return null;
+            }
+            return "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(compressed);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private byte[] compressImageBytes(byte[] rawBytes, int maxDimension) {
+        try {
+            BufferedImage original = ImageIO.read(new ByteArrayInputStream(rawBytes));
+            if (original == null) {
+                return null;
+            }
+
+            int width = original.getWidth();
+            int height = original.getHeight();
+            if (width > maxDimension || height > maxDimension) {
+                double scale = (double) maxDimension / Math.max(width, height);
+                width = Math.max(1, (int) (width * scale));
+                height = Math.max(1, (int) (height * scale));
+            }
+
+            BufferedImage resized = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = resized.createGraphics();
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, width, height);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(original, 0, 0, width, height, null);
+            g.dispose();
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(resized, "jpg", out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public boolean containsBannedContent(String text) {
@@ -119,9 +233,12 @@ public class PostService {
         }
 
         try {
-            String base64Image = Base64.getEncoder().encodeToString(file.getBytes());
-            String safeContentType = contentType.replace("\"", "");
-            String dataUrl = "data:" + safeContentType + ";base64," + base64Image;
+            byte[] compressed = compressImageBytes(file.getBytes(), 512);
+            byte[] bytesToSend = compressed != null ? compressed : file.getBytes();
+            String mimeType = compressed != null ? "image/jpeg" : contentType.replace("\"", "");
+
+            String base64Image = Base64.getEncoder().encodeToString(bytesToSend);
+            String dataUrl = "data:" + mimeType + ";base64," + base64Image;
 
             String requestBody = """
                     {
@@ -231,9 +348,11 @@ public class PostService {
     public void saveImageFile(Post post, MultipartFile file) {
         if (file != null && !file.isEmpty()) {
             try {
-                String contentType = file.getContentType() != null ? file.getContentType() : "image/png";
-                String base64Image = Base64.getEncoder().encodeToString(file.getBytes());
-                post.setImageUrl("data:" + contentType + ";base64," + base64Image);
+                byte[] compressed = compressImageBytes(file.getBytes(), 800);
+                if (compressed != null) {
+                    String base64Image = Base64.getEncoder().encodeToString(compressed);
+                    post.setImageUrl("data:image/jpeg;base64," + base64Image);
+                }
             } catch (IOException e) {
                 e.printStackTrace();
             }
@@ -243,9 +362,11 @@ public class PostService {
     public void saveUserProfilePicture(User user, MultipartFile file) {
         if (file != null && !file.isEmpty()) {
             try {
-                String contentType = file.getContentType() != null ? file.getContentType() : "image/png";
-                String base64Image = Base64.getEncoder().encodeToString(file.getBytes());
-                user.setProfilePictureUrl("data:" + contentType + ";base64," + base64Image);
+                byte[] compressed = compressImageBytes(file.getBytes(), 150);
+                if (compressed != null) {
+                    String base64Image = Base64.getEncoder().encodeToString(compressed);
+                    user.setProfilePictureUrl("data:image/jpeg;base64," + base64Image);
+                }
             } catch (IOException e) {
                 e.printStackTrace();
             }
