@@ -22,6 +22,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -81,7 +82,6 @@ public class PostService {
     @EventListener(ApplicationReadyEvent.class)
     public void shrinkOversizedDatabaseImages() {
         try {
-            // Clear extreme >1.5MB Base64 strings directly in SQL without loading into Java RAM
             jdbcTemplate.update("UPDATE post SET image_url = NULL WHERE image_url IS NOT NULL AND LENGTH(image_url) > 1500000");
             jdbcTemplate.update("UPDATE post SET author_profile_picture_url = NULL WHERE author_profile_picture_url IS NOT NULL AND LENGTH(author_profile_picture_url) > 500000");
 
@@ -204,11 +204,57 @@ public class PostService {
 
         String lowerText = text.toLowerCase();
         String normalizedText = normalizeLeetspeak(lowerText);
+        String collapsedSingle = normalizedText.replaceAll("(.)\\1{2,}", "$1");
+        String collapsedDouble = normalizedText.replaceAll("(.)\\1{2,}", "$1$1");
+
+        // Split into alphanumeric tokens so spaced-out letters like "s.  h.  i.  t." become ["s", "h", "i", "t"]
+        String alphaNumericOnly = normalizedText.replaceAll("[^a-z0-9\\s]", " ").trim();
+        String[] rawTokens = alphaNumericOnly.isEmpty() ? new String[0] : alphaNumericOnly.split("\\s+");
+        List<String> tokens = new ArrayList<>();
+        for (String token : rawTokens) {
+            if (!token.isEmpty()) {
+                tokens.add(token);
+            }
+        }
 
         for (String word : BANNED_WORDS) {
             Pattern pattern = Pattern.compile("(?i)\\b" + Pattern.quote(word) + "\\b");
-            if (pattern.matcher(lowerText).find() || pattern.matcher(normalizedText).find()) {
+            if (pattern.matcher(lowerText).find()
+                    || pattern.matcher(normalizedText).find()
+                    || pattern.matcher(collapsedSingle).find()
+                    || pattern.matcher(collapsedDouble).find()) {
                 return true;
+            }
+
+            String compactWord = word.replaceAll("\\s+", "");
+            if (compactWord.length() >= 3 && isSplitAcrossTokens(tokens, compactWord)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isSplitAcrossTokens(List<String> tokens, String targetWord) {
+        for (int start = 0; start < tokens.size(); start++) {
+            if (tokens.get(start).length() >= targetWord.length()) {
+                continue;
+            }
+            StringBuilder combined = new StringBuilder();
+            for (int end = start; end < tokens.size(); end++) {
+                String part = tokens.get(end);
+                if (part.length() >= targetWord.length()) {
+                    break;
+                }
+                combined.append(part);
+                if (combined.length() == targetWord.length()) {
+                    if (combined.toString().equals(targetWord)) {
+                        return true;
+                    }
+                    break;
+                }
+                if (combined.length() > targetWord.length() || !targetWord.startsWith(combined.toString())) {
+                    break;
+                }
             }
         }
         return false;
@@ -216,6 +262,7 @@ public class PostService {
 
     private String normalizeLeetspeak(String input) {
         return input
+                .replaceAll("[\\u200B-\\u200D\\uFEFF]", "")
                 .replace("@", "a")
                 .replace("4", "a")
                 .replace("3", "e")
