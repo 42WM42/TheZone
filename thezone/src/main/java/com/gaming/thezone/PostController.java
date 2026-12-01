@@ -87,7 +87,22 @@ public class PostController {
     @PostMapping("/post")
     public String createPost(@ModelAttribute Post post,
                              @RequestParam(value = "imageFile", required = false) MultipartFile file,
-                             Principal principal) {
+                             Principal principal,
+                             Model model) {
+        if (postService.containsBannedContent(post.getContent())) {
+            model.addAttribute("newPost", post);
+            model.addAttribute("error", "Your post contains prohibited words or slurs and cannot be published.");
+            addCommonAttributes(model, principal);
+            return "make-post";
+        }
+
+        if (file != null && !file.isEmpty() && postService.isImageInappropriate(file)) {
+            model.addAttribute("newPost", post);
+            model.addAttribute("error", "Your uploaded image was flagged as inappropriate or invalid and cannot be published.");
+            addCommonAttributes(model, principal);
+            return "make-post";
+        }
+
         User currentUser = userRepository.findByEmail(principal.getName()).orElse(null);
         if (currentUser != null) {
             post.setAuthorEmail(principal.getName());
@@ -123,11 +138,29 @@ public class PostController {
     public String editPost(@PathVariable Long id,
                            @ModelAttribute Post updatedPost,
                            @RequestParam(value = "imageFile", required = false) MultipartFile file,
-                           Principal principal) {
+                           Principal principal,
+                           Model model) {
         Post existingPost = postService.getPostById(id);
         if (existingPost == null || !existingPost.getAuthorEmail().equals(principal.getName())) {
             return "redirect:/post/" + id;
         }
+
+        if (postService.containsBannedContent(updatedPost.getContent())) {
+            existingPost.setContent(updatedPost.getContent());
+            model.addAttribute("post", existingPost);
+            model.addAttribute("error", "Your post contains prohibited words or slurs and cannot be saved.");
+            addCommonAttributes(model, principal);
+            return "edit-post";
+        }
+
+        if (file != null && !file.isEmpty() && postService.isImageInappropriate(file)) {
+            existingPost.setContent(updatedPost.getContent());
+            model.addAttribute("post", existingPost);
+            model.addAttribute("error", "Your uploaded image was flagged as inappropriate or invalid and cannot be saved.");
+            addCommonAttributes(model, principal);
+            return "edit-post";
+        }
+
         existingPost.setContent(updatedPost.getContent());
         if (file != null && !file.isEmpty()) {
             postService.saveImageFile(existingPost, file);
