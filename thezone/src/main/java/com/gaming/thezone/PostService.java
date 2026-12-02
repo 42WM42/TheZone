@@ -20,6 +20,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -202,18 +203,22 @@ public class PostService {
             return false;
         }
 
-        String lowerText = text.toLowerCase();
+        // Layer 1: Fast local normalizer (accents, leetspeak, repeated letters, spaced-out tokens)
+        String lowerText = stripAccents(text).toLowerCase();
         String normalizedText = normalizeLeetspeak(lowerText);
-        String collapsedSingle = normalizedText.replaceAll("(.)\\1{2,}", "$1");
+        String collapsedSingle = normalizedText.replaceAll("(.)\\1+", "$1");
         String collapsedDouble = normalizedText.replaceAll("(.)\\1{2,}", "$1$1");
 
-        // Split into alphanumeric tokens so spaced-out letters like "s.  h.  i.  t." become ["s", "h", "i", "t"]
         String alphaNumericOnly = normalizedText.replaceAll("[^a-z0-9\\s]", " ").trim();
         String[] rawTokens = alphaNumericOnly.isEmpty() ? new String[0] : alphaNumericOnly.split("\\s+");
+
         List<String> tokens = new ArrayList<>();
+        List<String> collapsedTokens = new ArrayList<>();
         for (String token : rawTokens) {
             if (!token.isEmpty()) {
                 tokens.add(token);
+                // Collapse repeated letters inside each token so "ss. h. ! t" -> ["s", "h", "i", "t"]
+                collapsedTokens.add(token.replaceAll("(.)\\1+", "$1"));
             }
         }
 
@@ -227,10 +232,52 @@ public class PostService {
             }
 
             String compactWord = word.replaceAll("\\s+", "");
-            if (compactWord.length() >= 3 && isSplitAcrossTokens(tokens, compactWord)) {
-                return true;
+            String collapsedWord = compactWord.replaceAll("(.)\\1+", "$1");
+            if (compactWord.length() >= 3) {
+                if (isSplitAcrossTokens(tokens, compactWord)
+                        || isSplitAcrossTokens(collapsedTokens, collapsedWord)) {
+                    return true;
+                }
             }
         }
+
+        // Layer 2: AI contextual moderation via OpenAI omni-moderation-latest
+        return isTextFlaggedByOpenAi(text);
+    }
+
+    private boolean isTextFlaggedByOpenAi(String text) {
+        if (openAiApiKey == null || openAiApiKey.isBlank()) {
+            return false;
+        }
+
+        try {
+            String requestBody = """
+                    {
+                      "model": "omni-moderation-latest",
+                      "input": "%s"
+                    }
+                    """.formatted(escapeJson(text));
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.openai.com/v1/moderations"))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + openAiApiKey.trim())
+                    .timeout(Duration.ofSeconds(10))
+                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+            if (response.statusCode() == 200) {
+                String compactJson = response.body().replaceAll("\\s+", "");
+                return compactJson.contains("\"flagged\":true");
+            } else {
+                System.err.println("Text moderation API returned HTTP " + response.statusCode() + ": " + response.body());
+            }
+        } catch (Exception e) {
+            System.err.println("Error during text moderation check: " + e.getMessage());
+        }
+
         return false;
     }
 
@@ -260,6 +307,11 @@ public class PostService {
         return false;
     }
 
+    private String stripAccents(String input) {
+        String normalized = Normalizer.normalize(input, Normalizer.Form.NFD);
+        return normalized.replaceAll("\\p{M}", "");
+    }
+
     private String normalizeLeetspeak(String input) {
         return input
                 .replaceAll("[\\u200B-\\u200D\\uFEFF]", "")
@@ -275,6 +327,33 @@ public class PostService {
                 .replace("7", "t")
                 .replace("+", "t")
                 .replaceAll("[*_\\-.]+", "");
+    }
+
+    private String escapeJson(String input) {
+        if (input == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\b' -> sb.append("\\b");
+                case '\f' -> sb.append("\\f");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        return sb.toString();
     }
 
     public boolean isImageInappropriate(MultipartFile file) {
