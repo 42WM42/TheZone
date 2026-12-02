@@ -28,6 +28,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 @Service
@@ -42,6 +43,8 @@ public class PostService {
 
     @Value("${openai.api.key:}")
     private String openAiApiKey;
+    private final Map<String, Long> lastUserPostTime = new ConcurrentHashMap<>();
+    private final Map<String, Long> recentDuplicatePosts = new ConcurrentHashMap<>();
 
     private static final List<String> BANNED_WORDS = List.of(
         "nigger", "niggers", "nigga", "niggas",
@@ -326,6 +329,7 @@ public class PostService {
                 .replace("5", "s")
                 .replace("7", "t")
                 .replace("+", "t")
+                .replace("#", "h")
                 .replaceAll("[*_\\-.]+", "");
     }
 
@@ -452,11 +456,35 @@ public class PostService {
     }
 
     public void savePost(Post post) {
-        if (post.getCreatedAt() == null) {
-            post.setCreatedAt(LocalDateTime.now());
+    if (post.getId() == null && post.getAuthorEmail() != null) {
+        long now = System.currentTimeMillis();
+        String email = post.getAuthorEmail().toLowerCase();
+        String contentKey = email + ":" + (post.getContent() != null ? post.getContent().trim() : "");
+
+        Long lastTime = lastUserPostTime.get(email);
+        if (lastTime != null && (now - lastTime) < 5000) {
+            return;
         }
-        postRepository.save(post);
+
+        Long lastDuplicateTime = recentDuplicatePosts.get(contentKey);
+        if (lastDuplicateTime != null && (now - lastDuplicateTime) < 30000) {
+            return;
+        }
+
+        if (lastUserPostTime.size() > 500) {
+            lastUserPostTime.clear();
+            recentDuplicatePosts.clear();
+        }
+
+        lastUserPostTime.put(email, now);
+        recentDuplicatePosts.put(contentKey, now);
     }
+
+    if (post.getCreatedAt() == null) {
+        post.setCreatedAt(LocalDateTime.now());
+    }
+    postRepository.save(post);
+}
 
     @Transactional
     public void deletePost(Long id) {
