@@ -27,50 +27,26 @@
         .dropdown-content .edit-btn { color: white; }
         .show { display: block !important; }
 
-        /* --- LIKE BUTTON STYLES (Merged) --- */
-        .like-container {
-            display: flex;
-            align-items: center;
-            margin-top: 20px;
-            border-bottom: 1px solid #333;
-            padding-bottom: 15px;
-        }
-        .like-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            background-color: #2a2a2a;
-            color: #ffffff;
-            border: 1px solid #3a3a3a;
-            border-radius: 20px;
-            padding: 8px 16px;
-            font-size: 15px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: background-color 0.2s, border-color 0.2s, transform 0.1s;
-        }
-        .like-btn:hover {
-            background-color: #383838;
-            border-color: #7c4dff;
-        }
-        .like-btn:active {
-            transform: scale(0.96);
-        }
-        .like-btn.liked {
-            background-color: rgba(255, 82, 82, 0.18);
-            border-color: #ff5252;
-            color: #ff5252;
-        }
-        .like-icon {
-            font-size: 18px;
-            line-height: 1;
-        }
-        /* ------------------------------------ */
+        .like-container { display: flex; align-items: center; margin-top: 20px; border-bottom: 1px solid #333; padding-bottom: 15px; }
+        .like-btn { display: inline-flex; align-items: center; gap: 8px; background-color: #2a2a2a; color: #ffffff; border: 1px solid #3a3a3a; border-radius: 20px; padding: 8px 16px; font-size: 15px; font-weight: bold; cursor: pointer; transition: background-color 0.2s, border-color 0.2s, transform 0.1s; }
+        .like-btn:hover { background-color: #383838; border-color: #7c4dff; }
+        .like-btn:active { transform: scale(0.96); }
+        .like-btn.liked { background-color: rgba(255, 82, 82, 0.18); border-color: #ff5252; color: #ff5252; }
+        .like-icon { font-size: 18px; line-height: 1; }
+
+        /* --- ERROR BANNER STYLE --- */
+        .error-banner { background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #fca5a5; padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-weight: 600; }
+        /* -------------------------- */
 
         .comment-section h3 { border-bottom: 1px solid #333; padding-bottom: 10px; }
+        
+        /* --- COMMENT FORM STYLES (Updated for Locking) --- */
         .comment-form textarea { width: 100%; background: #1e1e1e; color: white; border: 1px solid #555; padding: 12px; border-radius: 5px; margin-bottom: 10px; font-family: inherit; resize: vertical; box-sizing: border-box; }
         .btn { background: #6200ea; color: white; padding: 8px 15px; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; }
         .btn:hover { background: #7c4dff; }
+        .btn:disabled { background: #3f3f46; color: #a1a1aa; cursor: not-allowed; }
+        /* ----------------------------------------------- */
+
         .auth-prompt { background: #2a2a2a; padding: 20px; text-align: center; border-radius: 8px; border: 1px dashed #555; margin-bottom: 20px; }
         
         .comment-card { background: #1a1a1a; border-radius: 5px; padding: 15px; margin-top: 15px; position: relative; border-left: 3px solid #03dac6; }
@@ -101,9 +77,7 @@
         <div class="post-content" th:text="${post.content}"></div>
         <img th:if="${post.imageUrl != null and !post.imageUrl.isEmpty()}" th:src="${post.imageUrl}" class="post-image">
         
-        <!-- --- INSERTED LIKE CONTAINER --- -->
         <div class="like-container">
-            <!-- CSRF protection tokens required for POST requests in Thymeleaf -->
             <input type="hidden" id="csrfToken" th:value="${_csrf?.token}">
             <input type="hidden" id="csrfHeader" th:value="${_csrf?.headerName}">
 
@@ -112,7 +86,6 @@
                 <span id="likeCount">0</span>
             </button>
         </div>
-        <!-- ----------------------------- -->
 
         <div class="date">
             <img th:src="${post.authorProfilePictureUrl != null ? post.authorProfilePictureUrl : '/images/default-pfp.png'}" class="pfp-medium">
@@ -126,11 +99,17 @@
     <div class="comment-section">
         <h3>Comments</h3>
         
+        <!-- --- ERROR BANNER DISPLAY --- -->
+        <div th:if="${error}" class="error-banner" th:text="${error}"></div>
+        <!-- ---------------------------- -->
+        
         <div th:if="${currentUserEmail != null}">
-            <form class="comment-form" th:action="@{/post/{id}/comment(id=${post.id})}" method="post">
+            <!-- --- UPDATED COMMENT FORM (With ID for JS Lock) --- -->
+            <form id="commentForm" class="comment-form" th:action="@{/post/{id}/comment(id=${post.id})}" method="post">
                 <textarea name="content" required placeholder="Add a comment..."></textarea>
-                <button type="submit" class="btn">Comment</button>
+                <button type="submit" id="commentSubmitBtn" class="btn">Comment</button>
             </form>
+            <!-- -------------------------------------------------- -->
         </div>
 
         <div th:if="${currentUserEmail == null}" class="auth-prompt">
@@ -177,11 +156,13 @@
                 <button type="button" class="btn" style="background: #555; padding: 5px 10px; font-size: 0.9em;" th:onclick="'toggleEditForm(' + ${comment.id} + ')'">Cancel</button>
             </form>
 
-            <form th:if="${currentUserEmail != null}" th:id="'reply-form-' + ${comment.id}" class="comment-form" th:action="@{/post/{postId}/comment(postId=${post.id})}" method="post" style="display: none; margin-top: 15px; margin-left: 45px;">
+            <!-- --- UPDATED REPLY FORM (With Class for JS Lock) --- -->
+            <form th:if="${currentUserEmail != null}" th:id="'reply-form-' + ${comment.id}" class="comment-form reply-form" th:action="@{/post/{postId}/comment(postId=${post.id})}" method="post" style="display: none; margin-top: 15px; margin-left: 45px;">
                 <input type="hidden" name="parentId" th:value="${comment.id}" />
                 <textarea name="content" required placeholder="Write a reply..."></textarea>
-                <button type="submit" class="btn" style="padding: 5px 10px; font-size: 0.9em;">Submit Reply</button>
+                <button type="submit" class="btn reply-submit-btn" style="padding: 5px 10px; font-size: 0.9em;">Submit Reply</button>
             </form>
+            <!-- -------------------------------------------------- -->
 
             <div class="nested-comments" th:if="${!comment.replies.isEmpty()}">
                 <div th:replace="~{this :: commentList(${comment.replies})}"></div>
@@ -244,13 +225,11 @@
             }
         }
 
-        /* --- INSERTED LIKE JAVASCRIPT API LOGIC --- */
         const likeBtn = document.getElementById('likeBtn');
         const likeIcon = document.getElementById('likeIcon');
         const likeCountEl = document.getElementById('likeCount');
         const postId = likeBtn.getAttribute('data-post-id');
 
-        // Update UI based on whether the user liked the post
         function updateLikeUI(liked, count) {
             likeCountEl.textContent = count;
             if (liked) {
@@ -262,7 +241,6 @@
             }
         }
 
-        // Fetch initial like status when page loads
         async function loadLikes() {
             const res = await fetch(`/post/${postId}/likes`);
             if (res.ok) {
@@ -271,10 +249,8 @@
             }
         }
 
-        // Toggle like status when button is clicked
         async function toggleLike() {
             const headers = {};
-            // Grab CSRF tokens from the hidden inputs in the HTML
             const csrfToken = document.getElementById('csrfToken')?.value;
             const csrfHeader = document.getElementById('csrfHeader')?.value;
             if (csrfToken && csrfHeader) {
@@ -286,7 +262,6 @@
                 headers: headers
             });
 
-            // If user is not logged in, redirect to login page
             if (res.status === 401) {
                 window.location.href = '/login';
                 return;
@@ -298,8 +273,41 @@
             }
         }
 
-        // Run on page load
         loadLikes();
+
+        /* --- JAVASCRIPT TO LOCK COMMENT BUTTONS --- */
+        function handleFormSubmit(formId, btnId) {
+            const form = document.getElementById(formId);
+            const btn = document.getElementById(btnId);
+            if (!form || !btn) return;
+
+            form.addEventListener('submit', function (e) {
+                // Check if button is already disabled to prevent script bypass
+                if (btn.disabled) {
+                    e.preventDefault();
+                    return;
+                }
+                btn.disabled = true;
+                btn.textContent = 'Posting...';
+            });
+        }
+
+        // Handle the main comment form
+        handleFormSubmit('commentForm', 'commentSubmitBtn');
+
+        // Handle all nested reply forms
+        const replyForms = document.querySelectorAll('.reply-form');
+        replyForms.forEach(form => {
+            const btn = form.querySelector('.reply-submit-btn');
+            form.addEventListener('submit', function(e) {
+                if (btn.disabled) {
+                    e.preventDefault();
+                    return;
+                }
+                btn.disabled = true;
+                btn.textContent = 'Posting...';
+            });
+        });
         /* ------------------------------------------ */
     </script>
 </body>
