@@ -24,6 +24,7 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -43,37 +44,12 @@ public class PostService {
 
     @Value("${openai.api.key:}")
     private String openAiApiKey;
+
+    @Value("${moderation.blocklist:}")
+    private String moderationBlocklist;
+
     private final Map<String, Long> lastUserPostTime = new ConcurrentHashMap<>();
     private final Map<String, Long> recentDuplicatePosts = new ConcurrentHashMap<>();
-
-    private static final List<String> BANNED_WORDS = List.of(
-        "nigger", "niggers", "nigga", "niggas",
-        "faggot", "faggots", "fag", "fags",
-        "dyke", "dykes", "tranny", "trannies",
-        "retard", "retards", "retarded",
-        "chink", "chinks", "gook", "gooks", "spic", "spics",
-        "wetback", "wetbacks", "beaner", "beaners",
-        "kike", "kikes", "yid", "yids",
-        "coon", "coons", "jigaboo", "porchmonkey",
-        "raghead", "towelhead", "sandnigger", "paki", "pakis",
-        "cracker", "honky", "zipperhead", "squaw",
-        "nazi", "heil hitler", "white power", "kkk",
-        "fuck", "fucker", "fuckers", "fucking", "fucked", "motherfucker", "motherfucking",
-        "shit", "shitty", "bullshit", "dipshit", "shithead",
-        "bitch", "bitches", "bitching", "son of a bitch",
-        "cunt", "cunts",
-        "asshole", "assholes", "dumbass", "jackass",
-        "bastard", "bastards",
-        "dick", "dicks", "dickhead",
-        "cock", "cocks", "cocksucker",
-        "pussy", "pussies",
-        "whore", "whores", "slut", "sluts", "skank",
-        "twat", "wanker", "prick", "douchebag",
-        "porn", "porno", "pornography", "hentai", "nsfw",
-        "blowjob", "handjob", "cumshot", "jizz", "dildo",
-        "rape", "rapist", "pedophile", "pedo",
-        "kys", "kill yourself", "go die"
-    );
 
     public PostService(PostRepository postRepository,
                        PostLikeRepository postLikeRepository,
@@ -81,6 +57,17 @@ public class PostService {
         this.postRepository = postRepository;
         this.postLikeRepository = postLikeRepository;
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    private List<String> getBannedWords() {
+        if (moderationBlocklist == null || moderationBlocklist.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(moderationBlocklist.split(","))
+                .map(s -> s.replaceAll("^[\"']+|[\"']+$", "").trim())
+                .filter(s -> !s.isEmpty())
+                .map(String::toLowerCase)
+                .toList();
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -220,12 +207,11 @@ public class PostService {
         for (String token : rawTokens) {
             if (!token.isEmpty()) {
                 tokens.add(token);
-                // Collapse repeated letters inside each token so "ss. h. ! t" -> ["s", "h", "i", "t"]
                 collapsedTokens.add(token.replaceAll("(.)\\1+", "$1"));
             }
         }
 
-        for (String word : BANNED_WORDS) {
+        for (String word : getBannedWords()) {
             Pattern pattern = Pattern.compile("(?i)\\b" + Pattern.quote(word) + "\\b");
             if (pattern.matcher(lowerText).find()
                     || pattern.matcher(normalizedText).find()
@@ -456,35 +442,35 @@ public class PostService {
     }
 
     public void savePost(Post post) {
-    if (post.getId() == null && post.getAuthorEmail() != null) {
-        long now = System.currentTimeMillis();
-        String email = post.getAuthorEmail().toLowerCase();
-        String contentKey = email + ":" + (post.getContent() != null ? post.getContent().trim() : "");
+        if (post.getId() == null && post.getAuthorEmail() != null) {
+            long now = System.currentTimeMillis();
+            String email = post.getAuthorEmail().toLowerCase();
+            String contentKey = email + ":" + (post.getContent() != null ? post.getContent().trim() : "");
 
-        Long lastTime = lastUserPostTime.get(email);
-        if (lastTime != null && (now - lastTime) < 5000) {
-            return;
+            Long lastTime = lastUserPostTime.get(email);
+            if (lastTime != null && (now - lastTime) < 5000) {
+                return;
+            }
+
+            Long lastDuplicateTime = recentDuplicatePosts.get(contentKey);
+            if (lastDuplicateTime != null && (now - lastDuplicateTime) < 30000) {
+                return;
+            }
+
+            if (lastUserPostTime.size() > 500) {
+                lastUserPostTime.clear();
+                recentDuplicatePosts.clear();
+            }
+
+            lastUserPostTime.put(email, now);
+            recentDuplicatePosts.put(contentKey, now);
         }
 
-        Long lastDuplicateTime = recentDuplicatePosts.get(contentKey);
-        if (lastDuplicateTime != null && (now - lastDuplicateTime) < 30000) {
-            return;
+        if (post.getCreatedAt() == null) {
+            post.setCreatedAt(LocalDateTime.now());
         }
-
-        if (lastUserPostTime.size() > 500) {
-            lastUserPostTime.clear();
-            recentDuplicatePosts.clear();
-        }
-
-        lastUserPostTime.put(email, now);
-        recentDuplicatePosts.put(contentKey, now);
+        postRepository.save(post);
     }
-
-    if (post.getCreatedAt() == null) {
-        post.setCreatedAt(LocalDateTime.now());
-    }
-    postRepository.save(post);
-}
 
     @Transactional
     public void deletePost(Long id) {
